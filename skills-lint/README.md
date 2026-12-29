@@ -11,7 +11,7 @@
 ## 설치
 
 ```bash
-npx skills add jha0313/skills_repo --skill skills-lint
+npx skills add jha0313/svdev-skills --skill skills-lint
 ```
 
 필요한 것: Python 3.11+ (표준 라이브러리만). macOS에서 확인했습니다.

@@ -4,7 +4,7 @@ description: 설치된 에이전트 스킬의 재현 가능한 평가 기준을 
 argument-hint: "[skill-name] [--basic|--deep] [--binary]"
 allowed-tools: Read Write Edit Glob Grep Bash Skill AskUserQuestion
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
   dependencies:
     evaluation-framework: "skill-evaluator/scripts/evaluate.py 및 references/test_case_format.md"
     runtime: "uv, Python >=3.11, native plugin eval을 지원하는 인증된 Claude Code"
@@ -12,13 +12,13 @@ metadata:
 
 # 평가 기준 작성
 
-대상 스킬의 실제 계약을 서로 다르고 재현 가능한 평가 사례로 바꾼다. **skill-evaluator의 `prepare`·`validate` 명령**, 스키마, 백업, 소스 발견 기능을 재사용한다. 별도 runner·judge·점수 공식·발행기를 만들지 않는다. 이 스킬은 기준 작성용이며 대상 실행에는 실행 요청 또는 기존 평가 승인이 필요하다.
+대상 스킬의 실제 계약을 서로 다르고 재현 가능한 평가 사례로 바꾼다. **skill-evaluator의 `prepare`·`validate` 명령**, 스키마, 백업, 소스 발견 기능을 재사용한다. 별도 runner·judge·점수 공식·발행기를 만들지 않는다. 이 스킬은 기준 작성용이며 대상 실행에는 실행 요청 또는 기존 평가 승인이 필요하다. **대상 파일을 읽거나 모델을 부르기 전에 사용자에게 먼저 알린다:** 남는 곳은 이 컴퓨터(실행 폴더와 대상의 `evals/`)이고, 이 세션이 읽는 대상 파일과 fixture는 모델 제공사로 나가며, 실제 모델 사용량(비용)이 든다.
 
 ## 대상과 의존성 확인
 
 1. 설치된 스킬 이름이나 SKILL.md의 정확한 디렉터리를 확정한다. 없거나 정말 모호할 때만 묻는다. 해당 저장소 지침, 대상 진입 문서 전체, 관련 references/scripts/assets/기존 evals를 읽는다.
 2. 같은 묶음의 형제 경로나 실제 설치 skill/plugin root에서 `skill-evaluator/scripts/evaluate.py`를 찾는다. 파일 시스템으로 확인하고 절대 홈 경로나 plugin namespace를 지어내지 않는다. evaluator의 **현재** `references/test_case_format.md`와 CLI `--help`를 읽는다.
-3. 의존성이 없으면 새 디렉터리에 `git clone https://github.com/jha0313/skills_repo.git` 후 eval-writer·skill-evaluator 전체 폴더를 함께 설치하도록 안내하고 멈춘다. 기존 설치를 덮어쓰지 않는다. CLI 의존성 확인이 실패하면 그 설치·갱신 오류 안내를 따른다.
+3. 의존성이 없으면 eval-writer를 받은 같은 배포 묶음에서 eval-writer·skill-evaluator 전체 폴더를 함께 설치하도록 안내하고 멈춘다. 기존 설치를 덮어쓰지 않는다. CLI 의존성 확인이 실패하면 그 설치·갱신 오류 안내를 따른다.
 4. 설치된 읽기 경로와 쓰기 가능한 소스(`--source`)를 구분한다. 다른 스킬의 기준을 eval-writer/evaluator 디렉터리에 저장하지 않는다. 평가 대상 자체가 이 둘 중 하나인 것은 가능하다.
 
 ## 작성 옵션 확정
@@ -38,10 +38,10 @@ metadata:
 
 ### 2. 기존 프레임워크로 준비
 
-확인한 evaluator 경로를 쓴다. 기준 생성·동작 분석을 수행하고 기존 대상 기준을 교체하기 전에 타임스탬프 백업을 만들며 manifest와 검토 표를 남긴다. 대상을 실행하거나 채점하지는 **않는다**.
+회귀 검사는 변경 전 대상과 검토한 변경 파일을 함께 지정해요. 변경 요약도 모델에 전달돼요. 작성자에게 후속 수정이나 정답을 주지 않아요. 확인한 evaluator 경로를 써요. 기준 생성·동작 분석을 수행하고 기존 대상 기준을 교체하기 전에 타임스탬프 백업을 만들며 manifest와 검토 표를 남긴다. 대상을 실행하거나 채점하지는 **않는다**.
 
 ```text
-uv run <evaluator>/scripts/evaluate.py prepare <target-read-path> [--source <target-source-path>] [--basic|--deep] [--binary]
+uv run <evaluator>/scripts/evaluate.py prepare <target-read-path> [--source <target-source-path>] [--diff <검토한 변경 파일>] [--basic|--deep] [--binary]
 ```
 
 꺾쇠 값과 대괄호 옵션은 표기법이며 그대로 셸에 붙여 넣지 않는다. 기본 THOROUGH는 크기 flag를 생략한다. 생성된 analysis.json, 대상 evals/eval_criteria.yaml, CRITERIA_REVIEW.md를 확인한 뒤 작성 완료를 보고한다.

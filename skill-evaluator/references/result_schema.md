@@ -14,7 +14,7 @@
 
 평가 JSON은 case_id/name/category, grading, status(`graded|error`), score(환경 오류 시 null), verdict(`PASS|FAIL|ERROR`), 선택적 Likert grade, critical_failure, dimensions, Binary dimension_verdicts, 모범 사례 6항목, 업무 효과 5항목, 의미 검사·가중 점수, 결정적 문구·산출물·라우팅 검사, 원시 judge_rounds, metadata, 채점 비용·배분, 근거 링크를 포함한다. 각 채점 항목은 rubric_level, reason, `evidence:[{path,line_start,line_end,quote}]`를 갖는다. 경로는 해당 사례 출력·산출물 허용 목록으로 제한하며 채점 전 정확한 인용문·줄을 검증한다.
 
-실행 명세는 evaluator_version, run_id, created_at, state, skill(설치·소스 경로, revision, 내용 해시), 전체 analysis, criteria_hash, 타임스탬프 백업 경로, 확정 옵션, CLI help/version, 가격 설정, 작성자 사용량, 사례별 상태를 기록한다. 상태는 criteria_review→executing→grading→reported→complete/incomplete이며 중단 시 체크포인트를 보존한다. 원자적 쓰기와 실행별 잠금이 중복 runner를 막는다. 소스·기준·evaluator 변경 시 재개를 거부하고, 유효한 실행·채점 체크포인트는 재사용한다. 재채점 실행(`run --regrade RUN_DIR`)은 원본 실행의 실행 결과를 새 실행으로 복사해 현재 evaluator로 채점하며 `regrade_of`에 원본 run_id, path, evaluator_hash_at_execution, imported_cases, pending_cases를 기록한다.
+실행 명세는 evaluator_version, run_id, created_at, state, skill(설치·소스 경로, revision, 내용 해시), 전체 analysis, criteria_hash(기준의 SHA-256, 소문자 16진수 64자), 타임스탬프 백업 경로, 확정 옵션, CLI help/version, 가격 설정, 작성자 사용량, 사례별 상태를 기록한다. 상태는 criteria_review→executing→grading→reported→complete/incomplete이며 중단 시 체크포인트를 보존한다. 원자적 쓰기와 실행별 잠금이 중복 runner를 막는다. 소스·기준·evaluator 변경 시 재개를 거부하고, 유효한 실행·채점 체크포인트는 재사용한다. 재채점 실행(`run --regrade RUN_DIR`)은 원본 실행의 실행 결과를 새 실행으로 복사해 현재 evaluator로 채점하며 `regrade_of`에 원본 run_id, path, evaluator_hash_at_execution, imported_cases, pending_cases를 기록한다.
 
 집계 `summary.json`은 전체/통과/실패/오류/통과율, 점수·분포, 범주·차원·모범 사례 세부 결과, 비용·토큰·시간, 확인된 비용 소계, 작성 비용, 실패 유형, ID별 개선안, 사례 결과를 담는다. CLI 비용은 **정가 추정치**이며 청구액이 아니다. 실행·채점 비용은 별도이며 채점 batch 비용은 사례에 균등 배분하고 원시 batch 사용량을 보존한다. 모르는 구성 요소의 합계는 null이다.
 

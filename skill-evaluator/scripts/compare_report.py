@@ -1,20 +1,17 @@
-"""Paired before/after dashboard for two canonical skill-evaluator runs.
+"""완료한 skill-evaluator 실행 두 건을 비교하는 HTML 보고서를 만든다.
 
-Reporting only: reads summary.json / manifest.json / criteria.yaml / cases/*/metadata.json
-of two finished runs and writes one self-contained HTML next to them. It never
-re-grades or edits a run. Optional analyst notes (Markdown) are rendered in their own
-blocks so computed facts and human interpretation stay separate.
+각 실행의 summary.json, manifest.json, criteria.yaml, cases/*/metadata.json을 읽는다.
+실행 기록을 고치거나 다시 채점하지 않는다. Markdown 검토 메모는 별도 영역에 표시한다.
 
-Page order is a plain-language story first, details last:
-result (pass counts) → one dot per case → analyst findings → next steps → everything
-else (tiles, dimension bars, table, per-case evidence, terms, environment) collapsed.
+통과 사례 수, 사례별 점 표시, 검토 결과와 다음 할 일을 먼저 보여 준다.
+요약 타일, 차원별 막대, 표, 사례별 근거, 용어와 실행 환경은 접어서 표시한다.
 
-Notes format (all sections optional; other `## ` sections render in the collapsed area):
+메모의 각 절은 선택 사항이다. 이 밖의 `## ` 절은 접힌 영역에 표시한다.
 
     ## 결론
-    one or two sentences
+    한두 문장
     ## 발견
-    ### finding title
+    ### 발견 제목
     - 문제: ...
     - 증거: ...
     - 조치: ...
@@ -29,6 +26,7 @@ import argparse
 import html
 import json
 import os
+import re
 from pathlib import Path
 
 DIMS = (
@@ -48,6 +46,16 @@ DIM_KO = {
 CAT_KO = {**DIM_KO}
 VERDICT_KO = {"PASS": "통과", "FAIL": "실패", "ERROR": "오류"}
 STORY_SECTIONS = ("결론", "발견", "다음 할 일")
+
+
+def same_criteria(before, after):
+    """두 manifest의 기준 해시가 core.digest 형식(소문자 16진수 64자)이고 서로 같은가."""
+    value = before.get("criteria_hash")
+    return (
+        isinstance(value, str)
+        and re.fullmatch(r"[0-9a-f]{64}", value) is not None
+        and value == after.get("criteria_hash")
+    )
 
 
 def load(run):
@@ -151,10 +159,10 @@ def failing_reasons(run, out_dir, result, spec):
             )
             items.append(
                 (
-                    f"필수 조건 q{sem['index']} 미달 (심판 중앙값 {sem['score']}점, 3점 미만이면 실패)",
+                    f"필수 조건 q{sem['index']} 미달 (심판 점수 {sem['score']}점, 3점 미만이면 실패)",
                     f'<p class="q">{esc(q["question"].split(" 이 항목은")[0])}</p>'
                     f"<p><b>판정 기준 ({sem['score']}점):</b> {esc(anchor)}</p>"
-                    f"<details><summary>심판 3명의 이유 (영문 원문)</summary><ul>{rounds}</ul></details>",
+                    f"<details><summary>심판 {len(result.get('judge_rounds', []))}회의 이유 (영문 원문)</summary><ul>{rounds}</ul></details>",
                 )
             )
     if not items and result.get("verdict") != "PASS":
@@ -266,18 +274,29 @@ def notes_html(text):
 def build(before, after, out, label_a="before", label_b="after", notes=None):
     ra, sa, ma, ca = load(before)
     rb, sb, mb, cb = load(after)
-    out = Path(out).expanduser().resolve()
-    out_dir = out.parent
-    if ma["criteria_hash"] != mb["criteria_hash"]:
+    if "binary" in (sa.get("grading"), sb.get("grading")):
+        # 이 보고서의 통과선과 막대는 1~5점 채점 기준이라 0/1 채점을 잘못 설명한다.
         raise SystemExit(
-            "criteria hashes differ; paired comparison is not interpretable"
+            "HTML 비교 보고서는 1~5점 채점만 지원합니다. --binary 실행은 --output 없이 compare로 비교하세요"
+        )
+    out_arg = Path(out).expanduser()
+    out = out_arg.resolve()
+    out_dir = out.parent
+    if not same_criteria(ma, mb):
+        raise SystemExit(
+            "평가 기준의 해시가 다릅니다. 같은 기준의 두 실행을 지정하세요."
+        )
+    if not ma.get("evaluator_hash") or ma["evaluator_hash"] != mb.get("evaluator_hash"):
+        raise SystemExit(
+            "evaluator 해시가 다릅니다. 같은 평가 도구로 다시 실행하거나 --regrade 하세요."
         )
     spec = {c["id"]: c for c in ca["test_cases"]}
     res_a = {r["case_id"]: r for r in sa["results"]}
     res_b = {r["case_id"]: r for r in sb["results"]}
     skill = ma["skill"]["name"]
-    ver_a = ma["skill"].get("revision", "")[:8]
-    ver_b = mb["skill"].get("revision", "")[:8]
+    # git 저장소 밖의 스킬은 revision이 None이다.
+    ver_a = (ma["skill"].get("revision") or "git 없음")[:8]
+    ver_b = (mb["skill"].get("revision") or "git 없음")[:8]
 
     # ---- analyst notes (human interpretation, kept separate from computed facts) ----
     sections = parse_notes(Path(notes).read_text()) if notes else []
@@ -388,13 +407,26 @@ def build(before, after, out, label_a="before", label_b="after", notes=None):
             f"실행 시간 합계 {dur_a:.0f}초 → {dur_b:.0f}초.</b> 각 시험은 한 번씩만 실행했으므로 "
             f"방향만 참고하고 크기는 변동 범위 안일 수 있다.</li>"
         )
+    measured = any(
+        sa["dimensions"].get(d) is not None and sb["dimensions"].get(d) is not None
+        for d in DIMS
+    )
+    rounds_a, rounds_b = ma["options"]["judge_rounds"], mb["options"]["judge_rounds"]
+    judges = f"심판 {rounds_a}회"
+    if rounds_a != rounds_b:
+        judges += f"·{rounds_b}회"
+    spread = (
+        "는 점수가 흔들릴 수 있으며"
+        if rounds_a == rounds_b == 1
+        else "의 중앙값은 변동을 줄이지만 편향을 없애지 않으며"
+    )
     if dim_moves:
         insights.append(
             "<li><b>0.1 이상 움직인 관점:</b> "
             + ", ".join(f"{DIM_KO[d]} {a:.2f} → {b:.2f}" for d, a, b in dim_moves)
             + ". 나머지는 사실상 동일.</li>"
         )
-    else:
+    elif measured:
         insights.append(
             "<li><b>다섯 관점 평균은 모두 0.1 미만으로 움직였다.</b> 점수 차이보다 통과/실패의 이유를 보라.</li>"
         )
@@ -406,7 +438,7 @@ def build(before, after, out, label_a="before", label_b="after", notes=None):
     )
     insights.append(
         "<li><b>신뢰도:</b> 같은 시험·채점 도구·모델·옵션에서 스킬만 바꾼 관찰 비교다. "
-        "심판 3명의 중앙값은 변동을 줄이지만 편향을 없애지 않으며, 한 번의 전후 비교로 인과를 주장하지 않는다.</li>"
+        f"{judges} 채점{spread}, 한 번의 전후 비교로 인과를 주장하지 않는다.</li>"
     )
 
     # ---- stat tiles ----------------------------------------------------------
@@ -534,6 +566,19 @@ def build(before, after, out, label_a="before", label_b="after", notes=None):
     if by_head.get("다음 할 일"):
         story += f'<section class="card next"><h2>다음 할 일</h2>{next_steps}</section>'
 
+    # 합성 예시처럼 REPORT.html이 없는 실행은 링크를 만들지 않는다.
+    reports = " · ".join(
+        f'<a href="{rel(out_dir, run, "REPORT.html")}">{esc(label)}</a>'
+        for run, label in ((ra, label_a), (rb, label_b))
+        if (run / "REPORT.html").is_file()
+    )
+    reports = f"원본 보고서: {reports} · " if reports else ""
+    dimension_card = (
+        f"""<section class="card"><h2>다섯 관점 평균 점수 (1~5)</h2><div class="legend">범례: <i style="background:var(--before)"></i>{esc(label_a)} <i style="background:var(--after)"></i>{esc(label_b)}</div>{"".join(bars)}
+<p class="muted small">가중 합 = 호출 판단 0.10 + 효율 0.10 + 모범 사례 0.15 + 실용성 0.15 + 작업 완수 0.50. 실용성은 작은 연습 파일이라 상한이 낮다(측정된 사업 효과가 아님).</p></section>"""
+        if bars
+        else ""
+    )
     page = f"""<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{esc(skill)} 고치기 전·후 비교</title><style>
 :root{{color-scheme:light;--surface:#fcfcfb;--card:#ffffff;--ink:#0b0b0b;--ink2:#52514e;--muted:#7a7873;--line:#e4e2dc;--before:#9a9891;--after:#2a78d6;--good:#0ca30c;--warning:#fab219;--serious:#ec835a;--critical:#d03b3b;font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;color:var(--ink);background:var(--surface);line-height:1.6}}
 body{{max-width:1080px;margin:auto;padding:36px 20px 60px}}h1{{font-size:1.9rem;margin:0 0 6px;letter-spacing:-.02em}}h2{{font-size:1.3rem;margin:0 0 12px}}h3{{font-size:1.05rem;margin:0 0 10px}}h4{{margin:12px 0 4px;font-size:.95rem}}section{{margin:36px 0}}
@@ -572,15 +617,14 @@ details{{background:var(--card);border:1px solid var(--line);border-radius:12px;
 
 {story}
 
-<details class="deep"><summary>자세히 보기 — 숫자, 관점별 점수, 시험별 표와 근거, 용어, 환경</summary><div class="deep-body">
+<details class="deep"><summary>자세히 보기 — 숫자, {"관점별 점수, " if bars else ""}시험별 표와 근거, 용어, 환경</summary><div class="deep-body">
 
 <section class="tiles">{"".join(tiles)}</section>
 
 <section class="card"><h2>자동 계산 요약</h2><ul class="insights">{"".join(insights)}</ul></section>
 {f'<section class="card notes">{other_notes}</section>' if other_notes else ""}
 
-<section class="card"><h2>다섯 관점 평균 점수 (1~5)</h2><div class="legend">범례: <i style="background:var(--before)"></i>{esc(label_a)} <i style="background:var(--after)"></i>{esc(label_b)}</div>{"".join(bars)}
-<p class="muted small">가중 합 = 호출 판단 0.10 + 효율 0.10 + 모범 사례 0.15 + 실용성 0.15 + 작업 완수 0.50. 실용성은 작은 연습 파일이라 상한이 낮다(측정된 사업 효과가 아님).</p></section>
+{dimension_card}
 
 <section class="card table"><h2>시험별 결과</h2><table><thead><tr><th>ID</th><th>무엇을 검사했나</th><th>분류</th><th>{esc(label_a)}</th><th>{esc(label_b)}</th><th>변화</th><th>worker · 시간</th></tr></thead><tbody>{"".join(rows)}</tbody></table></section>
 
@@ -588,17 +632,24 @@ details{{background:var(--card);border:1px solid var(--line);border-radius:12px;
 
 <section class="card terms"><h2>용어</h2><dl>
 <dt>통과 / 실패 / 평가 오류</dt><dd>통과는 가중 합 점수 3.0 이상이면서 모든 필수 조건과 결정적 검사를 지킨 경우. 실패는 그 중 하나라도 어긋난 경우. 평가 오류는 스킬이 아니라 채점 도구 문제로 점수를 낼 수 없는 경우.</dd>
-<dt>필수 조건</dt><dd>심판 3명이 각각 1~5점으로 매기고 중앙값을 쓴다. 중앙값이 3점 미만이면 가중 합과 무관하게 실패. 각 점수의 의미는 시험마다 한국어 기준 문장으로 정해져 있다.</dd>
+<dt>필수 조건</dt><dd>{judges} 채점에서 1~5점으로 매긴다(여러 회면 중앙값). 3점 미만이면 가중 합과 무관하게 실패. 각 점수의 의미는 시험마다 한국어 기준 문장으로 정해져 있다.</dd>
 <dt>결정적 검사</dt><dd>모델 판단 없이 파일로 확인: 보호 파일 sha256, 필수 산출물 존재, 필수 문구, 스킬 호출 여부.</dd>
 <dt>worker</dt><dd>조율자가 Agent 도구로 띄운 하위 에이전트 수. 부모/worker 구분은 실행 기록의 parent_tool_use_id로 판정하며 응답 본문의 자기보고는 근거로 쓰지 않는다.</dd>
 </dl></section>
 
 <details><summary>환경 대조 (같은 조건이었는지)</summary><table><thead><tr><th>항목</th><th>{esc(label_a)}</th><th>{esc(label_b)}</th><th>동일?</th></tr></thead><tbody>{"".join(env_rows)}</tbody></table></details>
 
-<footer class="muted small"><p>{esc(label_a)} = <code>{esc(sa["run_id"])}</code> ({ver_a}) · {esc(label_b)} = <code>{esc(sb["run_id"])}</code> ({ver_b}). 원본 보고서: <a href="{rel(out_dir, ra, "REPORT.html")}">{esc(label_a)}</a> · <a href="{rel(out_dir, rb, "REPORT.html")}">{esc(label_b)}</a> · <a href="{rel(out_dir, ra, "manifest.json")}">manifest {esc(label_a)}</a> · <a href="{rel(out_dir, rb, "manifest.json")}">manifest {esc(label_b)}</a>. 비용은 CLI 목록가 추정이며 청구서가 아니다.</p></footer>
+<footer class="muted small"><p>{esc(label_a)} = <code>{esc(sa["run_id"])}</code> ({ver_a}) · {esc(label_b)} = <code>{esc(sb["run_id"])}</code> ({ver_b}). {reports}<a href="{rel(out_dir, ra, "manifest.json")}">manifest {esc(label_a)}</a> · <a href="{rel(out_dir, rb, "manifest.json")}">manifest {esc(label_b)}</a>. 비용은 CLI 목록가 추정이며 청구서가 아니다.</p></footer>
 </div></details>
 </body></html>"""
-    out.write_text(page)
+    # 배타적 생성: 메모·입력 실행 파일·사용자의 기존 파일을 덮어쓰지 않는다.
+    try:
+        with open(out_arg, "x") as stream:
+            stream.write(page)
+    except FileExistsError:
+        raise SystemExit(
+            f"이미 있는 파일은 덮어쓰지 않습니다. 새 경로를 지정하세요: {out_arg}"
+        )
     return out
 
 
@@ -609,7 +660,7 @@ if __name__ == "__main__":
     ap.add_argument("--out", required=True)
     ap.add_argument("--label-a", default="before")
     ap.add_argument("--label-b", default="after")
-    ap.add_argument("--notes", help="optional Markdown file rendered as analyst notes")
+    ap.add_argument("--notes", help="검토 메모로 표시할 Markdown 파일")
     args = ap.parse_args()
     print(
         build(args.before, args.after, args.out, args.label_a, args.label_b, args.notes)

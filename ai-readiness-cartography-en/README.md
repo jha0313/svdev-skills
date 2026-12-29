@@ -4,7 +4,7 @@
 The English edition is now part of [`ai-readiness-cartography`](../ai-readiness-cartography/). Only this notice is left here.
 
 ```bash
-npx skills add jha0313/skills_repo --skill ai-readiness-cartography   # 대신 이것 · use this
+npx skills add jha0313/svdev-skills --skill ai-readiness-cartography   # 대신 이것 · use this
 npx skills remove ai-readiness-cartography-en                         # 옛 것 지우기 · remove the old one
 ```
 

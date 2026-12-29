@@ -8,13 +8,18 @@
 
 ## 모델 호출 없는 재현
 
-기존 evaluator 테스트 환경(PyYAML 필요)에서 실행한다. BASE는 변경 전의 신뢰하는 로컬 Git 커밋이다. benchmark는 그 커밋의 Python 코드를 읽어 mock 작성자·채점자로 **전체 프롬프트**를 생성한다. 외부 명령은 읽기 전용 `git show`뿐이며 실제 eval/모델은 호출하지 않는다.
+기존 evaluator 테스트 환경(PyYAML 필요)에서 실행한다. benchmark의 BASE는 변경 전의 신뢰하는 로컬 Git 커밋이다. benchmark는 그 커밋의 Python 코드를 읽어 mock 작성자·채점자로 **전체 프롬프트**를 생성한다. 외부 명령은 읽기 전용 `git show`뿐이며 실제 eval/모델은 호출하지 않는다.
+
+```bash
+python -m unittest discover -s skill-evaluator/tests -v
+```
+
+아래는 저장소 개발자용이다. 배포 ZIP에는 이 파일들이 없다.
 
 ```bash
 python skill-evaluator/tests/benchmark_prompts.py --baseline-ref BASE
 # 보존된 실행 근거로도 비교하려면 추가
 python skill-evaluator/tests/benchmark_prompts.py --baseline-ref BASE --run RUN_DIR
-python -m unittest discover -s skill-evaluator/tests -v
 python3 -I scripts/check_repo.py --tests
 ```
 

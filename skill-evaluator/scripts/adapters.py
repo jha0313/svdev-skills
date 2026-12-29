@@ -552,6 +552,13 @@ def native_execute(analysis, case, case_dir, options):
     )
 
 
+def response_object(pairs):
+    data = dict(pairs)
+    if len(data) != len(pairs):
+        raise ValueError("중복된 JSON 키")
+    return data
+
+
 def agent_json(prompt, out_dir, model=None, timeout=300):
     """Separate clean judge/author session. No skills, tools, hooks or MCP execution."""
     out_dir = Path(out_dir)
@@ -587,11 +594,18 @@ def agent_json(prompt, out_dir, model=None, timeout=300):
     if result["exit_code"]:
         raise EvalError("독립 에이전트 실행에 실패했습니다: " + result["stderr"][-800:])
     try:
-        outer = json.loads(result["stdout"])
+        outer = json.loads(result["stdout"], object_pairs_hook=response_object)
+        if not isinstance(outer, dict):
+            raise ValueError
         answer = outer.get("structured_output") or outer.get("result", "")
         if isinstance(answer, str):
-            answer = json.loads(re.sub(r"^```(?:json)?\s*|\s*```$", "", answer.strip()))
-    except (ValueError, TypeError) as exc:
+            answer = json.loads(
+                re.sub(r"^```(?:json)?\s*|\s*```$", "", answer.strip()),
+                object_pairs_hook=response_object,
+            )
+        if not isinstance(answer, dict):
+            raise ValueError
+    except (ValueError, TypeError, RecursionError) as exc:
         raise EvalError(
             "독립 에이전트가 유효한 JSON을 반환하지 않았습니다. 원시 출력은 보존했습니다"
         ) from exc

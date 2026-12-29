@@ -35,21 +35,25 @@ metadata:
 
 완료: 여섯 가지가 파일에 있다.
 
-**3. 보여 주고 실행한다.** 먼저 `--dry-run`의 JSON과 함께 왜, 어느 폴더에서, 무엇이 나가는지 보인다. 위의 승인이 있으면 바로 실행하고, 없으면 **"보내도 된다"는 답이 올 때까지 실행하지 않는다.** 실행은 몇 분 걸리니 백그라운드로 돌린다.
+**3. 모델을 확인하고 실행한다.** 실제 작성 모델·effort를 `--author-model`과 `--author-effort`에 준다. 독립 설치에서도 스크립트가 등급을 비교하고 낮거나 미확인인 후보, 같은 공급자 후보를 실행 전에 막는다. 등급표와 기본 모델은 [review_model.py](scripts/review_model.py)에 있다. 작성자와 리뷰어의 실제 공급자·모델·effort, 라운드와 대상 head를 기록한다. 먼저 `--dry-run`의 JSON과 함께 왜, 어느 폴더에서, 무엇이 나가는지 보인다. 위의 승인이 있으면 바로 실행하고, 없으면 **"보내도 된다"는 답이 올 때까지 실행하지 않는다.** 실행은 몇 분 걸리니 백그라운드로 돌린다.
 
 ```bash
-python3 -I <skill>/scripts/codex_review.py --prompt auth-r1.md --cd <리뷰할 폴더> --dry-run
-python3 -I <skill>/scripts/codex_review.py --prompt auth-r1.md --cd <리뷰할 폴더>
+python3 -I <skill>/scripts/codex_review.py --prompt auth-r1.md --cd <리뷰할 폴더> \
+  --author-model <실제 작성 모델> --author-effort <실제 작성 effort> --dry-run
+python3 -I <skill>/scripts/codex_review.py --prompt auth-r1.md --cd <리뷰할 폴더> \
+  --author-model <실제 작성 모델> --author-effort <실제 작성 effort>
 ```
 
 | 옵션 | 기본 | 언제 바꾸나 |
 |---|---|---|
-| `--model` | Codex 설정값(`CODEX_REVIEW_MODEL`로 바꿈) | 사용자가 모델을 말할 때 |
-| `--effort` | Codex 설정값 | 깊은 리뷰는 그 모델이 지원하는 높은 단계 |
+| `--model` | 승인된 기본 모델 | `CODEX_REVIEW_MODEL`이나 이 옵션으로 바꾼 값도 등급을 검사한다. |
+| `--effort` | `high` | `CODEX_REVIEW_EFFORT`나 이 옵션으로 바꾼 값도 등급을 검사한다. |
 | `--sandbox` | `read-only` | 사용자가 Codex에게 고치라고 **직접** 말했을 때만 `workspace-write` |
 | `--add-dir` | 없음 | `workspace-write`에서 쓰기 폴더를 더할 때. 쓰기용 옵션이라 읽기 전용 리뷰에는 뜻이 없다 |
 | `--web` | 검색 끔(`web_search="disabled"`) | 최신 자료가 필요할 때. `live`가 된다. 사용자 설정의 검색 모드는 물려받지 않는다 |
 | `--timeout-min` | 30 | 큰 리뷰 |
+
+응답 확인용 `--ping`은 작성자 없이 동작한다. 기본 effort는 `low`이고 `--model`로 시험할 모델을 지정할 수 있다.
 
 완료: 결과 JSON의 `exit`이 0이고 `error`가 없다. 아니면 `log`를 읽고 원인을 사용자에게 **그대로** 말한다. 결과 없이 리뷰했다고 하지 않는다.
 

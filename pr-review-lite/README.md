@@ -11,8 +11,8 @@
 Python 3.11 이상과 Git이 필요해요. 아래 명령은 GitHub 로그인이나 API 키 없이 실행할 수 있어요.
 
 ```sh
-git clone https://github.com/jha0313/skills_repo.git
-cd skills_repo/pr-review-lite
+git clone https://github.com/jha0313/svdev-skills.git
+cd svdev-skills/pr-review-lite
 TARGET=$(mktemp -d)/example-repo
 git init -b main "$TARGET"
 python3 setup.py "$TARGET" --dry-run
@@ -77,8 +77,8 @@ PR Review Lite keeps a repository's review rules in one `REVIEW.md` and reviews 
 Use Python 3.11+ and Git. This example runs without a GitHub login or API key.
 
 ```sh
-git clone https://github.com/jha0313/skills_repo.git
-cd skills_repo/pr-review-lite
+git clone https://github.com/jha0313/svdev-skills.git
+cd svdev-skills/pr-review-lite
 TARGET=$(mktemp -d)/example-repo
 git init -b main "$TARGET"
 python3 setup.py "$TARGET" --dry-run

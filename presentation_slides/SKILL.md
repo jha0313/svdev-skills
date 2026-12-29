@@ -18,4 +18,4 @@ claude plugin marketplace add careerhackeralex/visualize
 claude plugin install visualize@careerhackeralex
 ```
 
-옛 내용은 [커밋 d397d50](https://github.com/jha0313/skills_repo/tree/d397d50/presentation_slides)에 남아 있다.
+옛 내용은 [커밋 d397d50](https://github.com/jha0313/svdev-skills/tree/d397d50/presentation_slides)에 남아 있다.

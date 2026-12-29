@@ -1,5 +1,17 @@
 # 변경 기록
 
+## 2026-12-29 — 저장소 이름을 svdev-skills로
+
+**더함**
+- `intent-interview` — 취향에 달린 큰 일을 시작하기 전에 의도와 스펙을 물어 `intent.md`로 확정한다.
+- `svdev-humanizer` — 한국어 초안의 번역투를 덜고 실밸개발자 말투로 다듬는다.
+- `eval-writer`·`skill-evaluator` 1.1.0 — 변경 파일(`--diff`)로 회귀 사례를 만든다.
+
+**바꿈**
+- 저장소 이름이 `skills_repo`에서 `svdev-skills`로 바뀌었다. 옛 주소는 새 주소로 이어진다.
+- `codex-review` — 실제 리뷰에는 `--author-model`과 `--author-effort`가 꼭 필요하다. 작성 모델보다 낮은 등급이거나 같은 공급자의 모델, 등급표에 없는 모델이면 실행하지 않는다. 등급표는 `scripts/review_model.py`에서 고친다.
+- `ai-readiness-cartography` — 도움말과 오류 문구를 한국어로 맞췄다(`--lang en`이면 오류 문구는 영어).
+
 ## 미정 — chief-of-staff-lite 0.1
 
 - `chief-of-staff-lite`·`chief-recap` 새 스킬. 첫 인터뷰로 난이도별 공급자·모델을 사람이 고르고, 메인 → 리드 → 작업자 위임(Herdr 자동 또는 수동)과 로컬 SQLite 트래커·inbox, 읽기 전용 상태 요약을 제공한다.

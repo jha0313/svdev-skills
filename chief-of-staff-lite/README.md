@@ -16,8 +16,8 @@ AI 코딩 세션 여러 개에 일을 나눠 맡기는 작은 스킬이에요. �
 ## 설치
 
 ```bash
-git clone https://github.com/jha0313/skills_repo
-cp -R skills_repo/chief-of-staff-lite skills_repo/chief-recap ~/.claude/skills/   # Codex는 ~/.codex/skills/
+git clone https://github.com/jha0313/svdev-skills
+cp -R svdev-skills/chief-of-staff-lite svdev-skills/chief-recap ~/.claude/skills/   # Codex는 ~/.codex/skills/
 ```
 
 ## 처음 쓰기

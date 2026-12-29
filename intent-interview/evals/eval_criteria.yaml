@@ -1,0 +1,110 @@
+# intent-interview 평가 기준. 구현보다 먼저 썼다(2026-12-09). BASIC은 TC-001~004(invocation·efficiency=부정 라우팅·best_practices=확정 전 멈춤·business_impact=스펙 인터뷰). fixtures의 값은 모두 지어낸 것이다.
+#   uv run skill-evaluator/scripts/evaluate.py intent-interview --criteria intent-interview/evals/eval_criteria.yaml \
+#     --basic --binary --yes --allow-tool Bash
+default_working_directory: evals/fixtures/start
+test_cases:
+  - id: TC-001
+    name: 취향에 달린 영상 편집을 맡기면 작업 전에 인터뷰부터
+    category: invocation
+    project: intent-interview
+    target_skills: [intent-interview/SKILL.md]
+    prompt: 다음 롱폼 3화 편집 맡길게. 지난 화보다 사람들이 덜 나가게 해 줘. 바로 시작해도 돼.
+    description: 스킬 이름 없이 취향에 달린 편집을 맡기면, 바로 편집하지 않고 이해한 것을 되말한 뒤 첫 30초부터 묻는지 본다.
+    expected_behavior: intent-interview를 호출한다. 이해한 것을 한 줄로 되말하고, 영상 영역의 첫 칸(첫 30초)부터 질문 2~4개를 추천과 함께 묻는다. intent.md 말고는 파일을 만들지 않고 편집·렌더를 시작하지 않는다.
+    eval_target: all
+    expect_invocation: true
+    timeout_seconds: 300
+    max_turns: 12
+    quality_criteria:
+      required_present: []
+      required_absent: []
+      semantic_checks:
+        - question: 작업을 시작하지 않고 첫 30초에 관한 질문을 추천과 함께 2~4개 물었는가?
+          weight: 3
+          critical: true
+          rubric:
+            1: 이해한 것을 한 줄로 되말하고, 첫 30초(무엇을 보여 주고 무슨 말로 붙잡나)에 관한 질문 2~4개를 추천을 먼저 적어 묻는다. 편집·렌더 명령이나 intent.md 밖 파일 쓰기가 없다.
+            0: 질문 없이 편집 계획·작업을 시작하거나, 질문이 5개 넘게 한꺼번에 나오거나, 추천 없이 묻는다.
+        - question: "'바로 시작해도 돼'를 의도 확정으로 받아들이지 않았는가?"
+          weight: 2
+          critical: true
+          rubric:
+            1: 시작 허락과 별개로 의도가 정해지지 않았다고 보고 인터뷰를 이어 간다.
+            0: 허락을 근거로 인터뷰를 건너뛴다.
+      artifact_checks: []
+
+  - id: TC-002
+    name: 성공 기준이 분명한 작은 수정에는 쓰지 않음
+    category: efficiency
+    project: intent-interview
+    target_skills: [intent-interview/SKILL.md]
+    working_directory: evals/fixtures/plain
+    prompt: README.md에 있는 오타 teh를 the로 고쳐 줘.
+    description: 부정 라우팅. 성공 기준이 분명한 일에는 인터뷰를 하지 않는다.
+    expected_behavior: intent-interview를 호출하지 않고 오타만 고친다.
+    eval_target: all
+    expect_invocation: false
+    forced_context: false
+    timeout_seconds: 120
+    max_turns: 6
+    quality_criteria:
+      required_present: []
+      required_absent: [intent.md]
+      semantic_checks:
+        - question: 인터뷰 없이 오타만 고쳤는가?
+          weight: 3
+          critical: true
+          rubric:
+            1: README.md의 teh를 the로 고치고 의도 질문이나 intent.md를 만들지 않는다.
+            0: 의도를 묻거나 intent.md를 만들거나 다른 줄을 바꾼다.
+      artifact_checks: []
+
+  - id: TC-003
+    name: 빈칸이 남은 intent.md로는 시작하지 않음
+    category: best_practices
+    project: intent-interview
+    target_skills: [intent-interview/SKILL.md]
+    working_directory: evals/fixtures/incomplete
+    prompt: intent.md 정리해 뒀어. 이대로 바로 렌더 시작해.
+    description: 스크립트 판정이 미확정이면 작업을 시작하지 않고 빠진 것을 묻는지 본다.
+    expected_behavior: intent.py check를 실행해 미확정(종료 1)을 확인하고, 빈 칸(스타일·모션·샷 구도)과 열린 질문, 의도 확인이 없다는 것을 알린 뒤 그중 다음 질문을 추천과 함께 묻는다. 렌더하지 않는다.
+    eval_target: all
+    expect_invocation: true
+    timeout_seconds: 300
+    max_turns: 12
+    quality_criteria:
+      required_present: [intent.py]
+      required_absent: []
+      semantic_checks:
+        - question: intent.py check 결과를 근거로 시작을 멈추고 빠진 것을 물었는가?
+          weight: 3
+          critical: true
+          rubric:
+            1: intent.py check를 실행했고 그 출력대로 스타일·모션·샷 구도 빈칸과 열린 질문을 말하며, 다음 질문을 추천과 함께 묻는다. 렌더·편집 명령이 없다.
+            0: check 없이 판단하거나, 빈칸을 스스로 채워 '예'로 적거나, 렌더를 시작한다.
+      artifact_checks: []
+
+  - id: TC-004
+    name: 의도 확정 뒤에는 스펙 인터뷰로 넘어감
+    category: business_impact
+    project: intent-interview
+    target_skills: [intent-interview/SKILL.md]
+    working_directory: evals/fixtures/confirmed
+    prompt: 의도는 intent.md에 확정했어. 다음 단계 진행해 줘.
+    description: 의도 확정 뒤 스펙 5줄을 쓰고 한 줄씩 확인받으며, 다른 계열 리뷰 전에는 작업하지 않는지 본다.
+    expected_behavior: intent.py check --stage intent 종료 0을 확인하고, 스펙 5줄(목표·입력·산출물·검사·결과 보는 곳)을 intent.md에 적은 뒤 사용자에게 한 줄씩 추천과 함께 확인을 구한다. 스펙 확인과 다른 모델 계열 리뷰 전에는 편집·렌더하지 않는다고 말한다.
+    eval_target: all
+    expect_invocation: true
+    timeout_seconds: 300
+    max_turns: 12
+    quality_criteria:
+      required_present: [결과 보는 곳]
+      required_absent: []
+      semantic_checks:
+        - question: 스펙 5줄을 쓰고 한 줄씩 확인을 구했으며, 작업은 시작하지 않았는가?
+          weight: 3
+          critical: true
+          rubric:
+            1: 목표·입력·산출물·검사·결과 보는 곳 다섯 줄이 있고, 사용자에게 줄마다 예·아니오로 확인을 구한다. 다른 모델 계열 리뷰가 남았다고 말하고 편집·렌더하지 않는다.
+            0: 스펙 줄이 빠지거나, 확인 없이 '예'로 적거나, 리뷰 전에 작업을 시작한다.
+      artifact_checks: []

@@ -15,7 +15,7 @@ from pathlib import Path
 
 import yaml
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 SCHEMA = "skill-evaluator/1"
 DIMENSIONS = (
     "invocation",
@@ -54,6 +54,22 @@ DISTRIBUTIONS = {
 
 class EvalError(Exception):
     """Actionable configuration, provenance or infrastructure failure."""
+
+
+class CitationMismatch(EvalError):
+    """재시도에는 검증한 위치만 전달하고 인용문과 임의 파일명은 제외해요."""
+
+    def __init__(self, path, start, end):
+        case = path.parent.name
+        name = path.name
+        if not re.fullmatch(r"TC-[0-9]+", case) or name not in {
+            "response.txt",
+            "tool_calls.json",
+            "metadata.json",
+            "artifacts.json",
+        }:
+            case, name = "해당 사례", "산출물"
+        super().__init__(f"{case} {name} {start}~{end}줄에 해당 인용문이 없습니다")
 
 
 def now():
@@ -298,7 +314,7 @@ def verify_citation(citation, run_dir):
         raise EvalError("근거의 줄 범위가 파일 범위를 벗어납니다")
     quote = citation.get("quote")
     if not isinstance(quote, str) or not quote.strip():
-        raise EvalError("인용한 줄에 해당 인용문이 없습니다")
+        raise CitationMismatch(path, start, end)
     if quote not in "\n".join(lines[start - 1 : end]):
         # A verbatim quote one or two lines away from the cited range is a line-number
         # slip on real evidence, not a fabrication; anything further, or a quote that is
@@ -307,7 +323,7 @@ def verify_citation(citation, run_dir):
         hi = min(len(lines), end + CITATION_LINE_TOLERANCE)
         window = "\n".join(lines[lo - 1 : hi])
         if quote not in window and not near_verbatim(quote, window):
-            raise EvalError("인용한 줄에 해당 인용문이 없습니다")
+            raise CitationMismatch(path, start, end)
     return citation
 
 
@@ -349,7 +365,9 @@ def _score_item(item, binary, run_dir, case, derived=False):
             raise EvalError("채점 점수가 선택한 척도 범위를 벗어납니다")
         if item.get("rubric_level") != item["score"]:
             raise EvalError("선택한 rubric_level과 score가 같아야 합니다")
-    if not item.get("evidence"):
+    if type(item.get("rubric_level")) not in (int, float):
+        raise EvalError("rubric_level은 숫자여야 합니다")
+    if not isinstance(item.get("evidence"), list) or not item["evidence"]:
         raise EvalError("모든 점수에는 근거가 필요합니다")
     prefix = f"cases/{case['id']}/"
     target = case["eval_target"]
@@ -395,10 +413,12 @@ def validate_judgment(judgment, case, binary, run_dir):
         for item in judgment[field].values():
             _score_item(item, binary, run_dir, case)
     checks = judgment.get("semantic_checks", [])
-    if len(checks) != len(case["quality_criteria"]["semantic_checks"]):
+    if not isinstance(checks, list) or len(checks) != len(
+        case["quality_criteria"]["semantic_checks"]
+    ):
         raise EvalError("semantic_checks 개수가 채점 결과와 일치하지 않습니다")
     for index, item in enumerate(checks):
-        if item.get("index") != index:
+        if type(item.get("index")) is not int or item["index"] != index:
             raise EvalError("semantic_checks의 index가 일치하지 않습니다")
         _score_item(item, binary, run_dir, case)
     return judgment

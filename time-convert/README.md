@@ -15,7 +15,7 @@ AI는 시차를 외운 값으로 답하다가 서머타임이 바뀌는 주에 �
 ## 설치
 
 ```bash
-npx skills add jha0313/skills_repo --skill time-convert
+npx skills add jha0313/svdev-skills --skill time-convert
 ```
 
 Python 3.9 이상. 외부 패키지와 네트워크를 쓰지 않는다.
