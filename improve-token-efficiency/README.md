@@ -11,7 +11,7 @@
 ## 설치
 
 ```bash
-npx skills add jha0313/skills_repo --skill improve-token-efficiency
+npx skills add jha0313/svdev-skills --skill improve-token-efficiency
 ```
 
 macOS·Linux, Python 3.11 이상. 추가 패키지는 없다.

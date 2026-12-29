@@ -9,9 +9,9 @@
 | 세로 줄 3개의 왼쪽 x | 60, 450, 840 (카드 폭 280) |
 | 줄 제목 | x = 200 / 590 / 980, y = 32 |
 | 루트 카드 | `translate(440,60)` 300×70 |
-| 카드 위쪽 y | 180(context 카드 64), 268(110), 402(130), 556(테스트 64) |
+| 카드 위쪽 y | 180(맥락 카드 64), 268(110), 402(130), 556(테스트 64) |
 
-- module이 많으면 코드 파일 수(`extras.modules[].code_files`)가 큰 순서로 9개까지 그리고, 나머지는 "외 N개" 카드 하나로 묶는다.
+- 모듈이 많으면 코드 파일 수(`extras.modules[].code_files`)가 큰 순서로 9개까지 그리고, 나머지는 "외 N개" 카드 하나로 묶는다.
 - 카드 제목은 34자, 설명 줄은 40자까지. 넘으면 앞을 `…`로 줄인다.
 - 색은 줄 수로만 정한다: 400줄 초과 `hot`, 301~400줄 `warm`, 그 밖은 `fill="var(--grid)"`. 값은 `extras.large_files`에서 가져온다.
 - 선은 파일(import, 워크스페이스 설정, 문서)에서 확인한 의존성만 긋는다. 확인하지 못했으면 긋지 않는다.
@@ -35,7 +35,7 @@
 </g>
 ```
 
-## context 카드
+## 맥락 카드
 
 ```html
 <g transform="translate(60,180)">
@@ -68,13 +68,13 @@
 </g>
 ```
 
-## context가 없는 module (점선) · 없는 경로 후보 표시 (빨간 점)
+## 맥락이 없는 모듈(점선) · 없는 경로 후보(빨간 점)
 
 ```html
 <g transform="translate(450,180)">
   <rect class="node-card" width="280" height="64" rx="8" stroke-dasharray="4 3" />
   <text x="16" y="26" class="node-title">scripts</text>
-  <text x="16" y="42" class="node-meta">context 없음 · 코드 파일 8개</text>
+  <text x="16" y="42" class="node-meta">맥락 없음 · 코드 파일 8개</text>
   <circle cx="264" cy="20" r="5" fill="var(--red)" />
 </g>
 ```
@@ -103,7 +103,7 @@
 
 ```html
 <li>
-  <div class="head"><span class="tag tag-rule">A</span>핵심 module 4개 중 4개에 context</div>
-  <div class="note">루트 <code>AGENTS.md</code>에서 module README까지 두 번 만에 닿는다.</div>
+  <div class="head"><span class="tag tag-rule">A</span>핵심 모듈 4개 모두에 맥락이 있다</div>
+  <div class="note">루트 <code>AGENTS.md</code>에서 모듈의 README까지 두 번 만에 닿는다.</div>
 </li>
 ```

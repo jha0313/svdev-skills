@@ -48,6 +48,45 @@ def snapshot_hash(root):
     )
 
 
+def plugin_root_of(path):
+    return next(
+        (
+            q
+            for q in [path, *path.parents]
+            if (q / ".claude-plugin/plugin.json").is_file()
+        ),
+        None,
+    )
+
+
+def copy_demo(source, dest):
+    """데모 스킬을 새 폴더로 복사한다. 플러그인 안이면 discover가 플러그인 전체를 평가한다."""
+    source = Path(source).expanduser().resolve()
+    dest = Path(dest).expanduser().resolve()
+    if not (source / "SKILL.md").is_file():
+        raise EvalError(f"데모 폴더에 SKILL.md가 없습니다: {source}")
+    if (source / ".claude-plugin/plugin.json").is_file():
+        raise EvalError(f"데모 원본이 플러그인입니다. 스킬 폴더만 지정하세요: {source}")
+    if dest.exists():
+        raise EvalError(f"이미 있는 경로는 덮어쓰지 않습니다: {dest}")
+    if dest.is_relative_to(source) or plugin_root_of(dest):
+        raise EvalError(f"데모 원본과 플러그인 밖의 폴더를 지정하세요: {dest}")
+    files = skill_files(source)
+    try:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        # 확인과 생성 사이에 다른 작업이 만든 폴더나 파일은 덮어쓰지 않는다.
+        dest.mkdir()
+        for path in files:
+            out = dest / path.relative_to(source)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            with out.open("xb") as stream:
+                stream.write(path.read_bytes())
+            out.chmod(path.stat().st_mode & 0o777)
+    except FileExistsError as exc:
+        raise EvalError(f"이미 있는 경로는 덮어쓰지 않습니다: {exc.filename}") from exc
+    return dest
+
+
 def discover(target, source=None):
     p = Path(target).expanduser()
     if p.is_file() and p.name == "SKILL.md":
@@ -111,10 +150,7 @@ def discover(target, source=None):
     writable = Path(source).expanduser().resolve() if source else p
     if not (writable / "SKILL.md").is_file():
         raise EvalError("--source에는 쓰기 가능한 소스 SKILL.md가 있어야 합니다")
-    plugin_root = next(
-        (q for q in [p, *p.parents] if (q / ".claude-plugin/plugin.json").is_file()),
-        None,
-    )
+    plugin_root = plugin_root_of(p)
     plugin_name = (
         read_data(plugin_root / ".claude-plugin/plugin.json").get("name")
         if plugin_root

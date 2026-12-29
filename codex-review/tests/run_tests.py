@@ -3,8 +3,12 @@
 
 사용: python3 -I tests/run_tests.py
 """
+import contextlib
+import io
 import json
 import os
+import runpy
+import shutil
 import signal
 import stat
 import subprocess
@@ -12,9 +16,13 @@ import sys
 import tempfile
 import time
 import unittest
+from pathlib import Path
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "..", "scripts", "codex_review.py")
+AUTHOR = ("--author-model", "opus", "--author-effort", "high")
+ASTRA = "gpt-6.3-astra"
 
 FAKE = f'''#!{sys.executable}
 import json, os, subprocess, sys, time
@@ -24,6 +32,8 @@ out = args[args.index("-o") + 1]
 modes = [oct(os.stat(p).st_mode & 0o777) if os.path.exists(p) else None for p in (out, out + ".log")]
 json.dump(dict(args=args, stdin=stdin, modes=modes), open(os.environ["FAKE_REC"], "w"))
 mode = os.environ.get("FAKE_MODE", "ok")
+if mode == "home-cache":
+    os.makedirs(os.path.join(os.environ["HOME"], "cache"), exist_ok=True)
 if mode == "sleep":
     time.sleep(30)
 if mode == "child":   # 래퍼가 본체를 하위 프로세스로 띄우는 설치본 흉내
@@ -73,7 +83,7 @@ class CodexReviewTest(unittest.TestCase):
         return r.returncode, json.loads(lines[-1]) if lines else {}, r.stderr
 
     def review(self, *args, **kw):
-        return self.call("--prompt", self.prompt, "--cd", self.work, *args, **kw)
+        return self.call("--prompt", self.prompt, "--cd", self.work, *AUTHOR, *args, **kw)
 
     def fake_call(self):
         with open(self.path("rec.json"), encoding="utf-8") as fh:
@@ -81,6 +91,22 @@ class CodexReviewTest(unittest.TestCase):
 
     def called(self):
         return os.path.exists(self.path("rec.json"))
+
+    def test_real_review_fails_closed_without_author_metadata(self):
+        for options in (("--dry-run",), (), AUTHOR[:2], AUTHOR[2:]):
+            with self.subTest(options=options):
+                code, _, _ = self.call("--prompt", self.prompt, "--cd", self.work, *options)
+                self.assertEqual((code, self.called()), (2, False))
+                self.assertFalse(os.path.exists(self.path("r1.out.md")))
+
+    def test_real_review_defaults_to_explicit_astra_high(self):
+        flags = ("--prompt", self.prompt, "--cd", self.work, *AUTHOR)
+        code, preview, _ = self.call(*flags, "--dry-run")
+        self.assertEqual((code, self.called()), (0, False))
+        self.assertEqual(preview["model"], ASTRA)
+        self.assertEqual(preview["effort"], "high")
+        self.assertEqual(self.call(*flags)[0], 0)
+        self.assertEqual(preview["cmd"], [self.fake, *self.fake_call()["args"]])
 
     # 호출 모양
     def test_default_shape(self):
@@ -93,19 +119,54 @@ class CodexReviewTest(unittest.TestCase):
         with open(res["log"], encoding="utf-8") as fh:
             self.assertIn("codex log line", fh.read())
 
-    def test_no_model_or_effort_unless_given(self):
-        self.review()
-        a = self.fake_call()["args"]
-        self.assertNotIn("-m", a)
-        self.assertFalse([x for x in a if "reasoning" in x])
+    def test_model_and_effort_overrides_are_checked(self):
+        code, result, _ = self.review(
+            "--model", ASTRA, "--effort", "high",
+            CODEX_REVIEW_MODEL="unknown", CODEX_REVIEW_EFFORT="medium",
+        )
+        self.assertEqual((code, result["model"], result["effort"]), (0, ASTRA, "high"))
+        code, result, _ = self.call(
+            "--prompt", self.prompt, "--cd", self.work, *AUTHOR[:2],
+            "--author-effort", "medium", CODEX_REVIEW_MODEL=ASTRA, CODEX_REVIEW_EFFORT="medium",
+        )
+        self.assertEqual((code, result["model"], result["effort"]), (0, ASTRA, "medium"))
+        self.assertIn('model_reasoning_effort="medium"', self.fake_call()["args"])
 
-    def test_model_from_env_and_flag(self):
-        self.review(CODEX_REVIEW_MODEL="model-a")
-        a = self.fake_call()["args"]
-        self.assertEqual(a[a.index("-m") + 1], "model-a")
-        self.review("--model", "model-b", CODEX_REVIEW_MODEL="model-a")
-        a = self.fake_call()["args"]
-        self.assertEqual(a[a.index("-m") + 1], "model-b")
+    def test_lower_or_unknown_reviewer_and_same_provider_are_refused(self):
+        cases = (
+            (AUTHOR, ("--model", "gpt-6.2-sol"), {}),
+            (AUTHOR, (), {"CODEX_REVIEW_MODEL": ""}),
+            (AUTHOR, (), {"CODEX_REVIEW_MODEL": ASTRA + "-unknown"}),
+            (AUTHOR, (), {"CODEX_REVIEW_EFFORT": "medium"}),
+            (AUTHOR, ("--effort", "ultra"), {}),
+            (("--author-model", ASTRA, "--author-effort", "high"), (), {}),
+            (("--author-model", "fable", "--author-effort", "high"), (), {"CODEX_REVIEW_EFFORT": "medium"}),
+            (("--author-model", "opus", "--author-effort", "ultra"), (), {}),
+            (("--author-model", "opus-unknown", "--author-effort", "high"), (), {}),
+        )
+        for author, flags, env in cases:
+            with self.subTest(author=author, flags=flags, env=env):
+                code, _, _ = self.call("--prompt", self.prompt, "--cd", self.work, *author, *flags, **env)
+                self.assertEqual((code, self.called()), (2, False))
+                self.assertFalse(os.path.exists(self.path("r1.out.md")))
+
+    def test_standalone_install_uses_local_policy(self):
+        scripts = Path(SCRIPT).resolve().parent
+        installed = Path(self.root) / "installed" / "scripts"
+        shutil.copytree(scripts, installed)
+        run = subprocess.run(
+            [sys.executable, "-I", str(installed / "codex_review.py"),
+             "--prompt", self.prompt, "--cd", self.work, *AUTHOR, "--dry-run"],
+            capture_output=True, text=True, cwd=self.work, env=self.env,
+        )
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual((json.loads(run.stdout)["model"], self.called()), (ASTRA, False))
+
+    def test_top_models_of_both_providers_are_equal(self):
+        flags = ("--prompt", self.prompt, "--cd", self.work, "--author-model", "fable", "--author-effort", "high", "--dry-run")
+        code, preview, _ = self.call(*flags)
+        self.assertEqual((code, preview["model"], preview["effort"]), (0, ASTRA, "high"))
+        self.assertEqual(self.call(*flags, "--effort", "medium")[0], 2)
 
     def test_prompt_goes_through_stdin(self):
         self.review()
@@ -150,7 +211,7 @@ class CodexReviewTest(unittest.TestCase):
         self.assertIn("--effort", err)
 
     def test_relative_paths_become_absolute(self):
-        self.call("--prompt", "../r1.md", "--cd", ".")
+        self.call("--prompt", "../r1.md", "--cd", ".", *AUTHOR)
         a = self.fake_call()["args"]
         self.assertEqual((a[a.index("-C") + 1], a[a.index("-o") + 1]), (self.work, self.path("r1.out.md")))
 
@@ -172,13 +233,13 @@ class CodexReviewTest(unittest.TestCase):
             code, res, _ = self.review("--add-dir", bad, CODEX_REVIEW_BLOCK=block)
             self.assertEqual(code, 2, bad)
             self.assertIn("막힘", res["error"])
-        code, _, _ = self.call("--prompt", self.prompt, "--cd", "~/secret/sub", CODEX_REVIEW_BLOCK=block)
+        code, _, _ = self.call("--prompt", self.prompt, "--cd", "~/secret/sub", *AUTHOR, CODEX_REVIEW_BLOCK=block)
         self.assertEqual((code, self.called()), (2, False))
         self.assertEqual(self.review(CODEX_REVIEW_BLOCK=block)[0], 0)
 
     def test_block_list_catches_parent_folder(self):
         os.makedirs(self.path("home", "secret"))
-        code, _, _ = self.call("--prompt", self.prompt, "--cd", "~", CODEX_REVIEW_BLOCK="~/secret")
+        code, _, _ = self.call("--prompt", self.prompt, "--cd", "~", *AUTHOR, CODEX_REVIEW_BLOCK="~/secret")
         self.assertEqual((code, self.called()), (2, False))
 
     def test_block_list_does_not_match_sibling_prefix(self):
@@ -187,8 +248,18 @@ class CodexReviewTest(unittest.TestCase):
 
     # 실행 기록
     def test_run_log_is_off_by_default(self):
-        self.review()
-        self.assertFalse(os.path.exists(self.path("home")))
+        # Python이나 리뷰 프로세스가 HOME에 캐시를 만들어도 실행 기록과 무관하다.
+        opened = mock.Mock(wraps=open)
+        main = runpy.run_path(SCRIPT, init_globals={"open": opened})["main"]
+        env = dict(self.env, FAKE_MODE="home-cache")
+        self.addCleanup(signal.signal, signal.SIGTERM, signal.getsignal(signal.SIGTERM))
+        with mock.patch.dict(os.environ, env, clear=True), contextlib.redirect_stdout(io.StringIO()):
+            code = main(["--prompt", self.prompt, "--cd", self.work, *AUTHOR])
+        self.assertEqual(code, 0)
+        self.assertTrue(os.path.isdir(self.path("home", "cache")))
+        for attempt in opened.call_args_list:
+            mode = attempt.kwargs.get("mode", attempt.args[1] if len(attempt.args) > 1 else "r")
+            self.assertNotIn("a", mode, attempt)
 
     def test_run_log_keeps_metadata_only(self):
         log = self.path("logs", "runs.jsonl")
@@ -196,7 +267,13 @@ class CodexReviewTest(unittest.TestCase):
         with open(log, encoding="utf-8") as fh:
             rows = [json.loads(line) for line in fh]
         self.assertEqual(len(rows), 1)
-        self.assertEqual(set(rows[0]), {"ts", "cwd", "ping", "exit", "seconds", "out_bytes", "model", "effort", "sandbox"})
+        self.assertEqual(set(rows[0]), {"ts", "cwd", "ping", "exit", "seconds", "out_bytes", "model", "effort", "sandbox",
+                                       "author_provider", "author_model", "author_effort", "reviewer_provider"})
+        self.assertEqual(
+            [rows[0][field] for field in ("author_provider", "author_model", "author_effort",
+                                         "reviewer_provider", "model", "effort")],
+            ["claude", "opus", "high", "codex", ASTRA, "high"],
+        )
 
     # 실패를 성공으로 읽지 않기
     def test_codex_failure_code_is_returned(self):
@@ -277,7 +354,7 @@ class CodexReviewTest(unittest.TestCase):
         self.assertFalse(os.path.exists(self.path("mark")), "하위 프로세스가 살아남음")
 
     def test_sigterm_stops_child_processes(self):
-        p = subprocess.Popen([sys.executable, "-I", SCRIPT, "--prompt", self.prompt, "--cd", self.work],
+        p = subprocess.Popen([sys.executable, "-I", SCRIPT, "--prompt", self.prompt, "--cd", self.work, *AUTHOR],
                              env=dict(self.env, FAKE_MODE="child"), stdout=subprocess.DEVNULL)
         for _ in range(100):
             if self.called():
@@ -290,17 +367,17 @@ class CodexReviewTest(unittest.TestCase):
 
     def test_bad_input_is_rejected_before_calling(self):
         self.write("empty.md", "  \n")
-        self.assertIn("비어", self.call("--prompt", self.path("empty.md"))[2])
-        self.assertEqual(self.call()[0], 2)
-        self.assertEqual(self.call("--prompt", self.path("none.md"))[0], 2)
-        self.assertEqual(self.call("--prompt", self.prompt, "--cd", self.path("none"))[0], 2)
+        self.assertIn("비어", self.call("--prompt", self.path("empty.md"), *AUTHOR)[2])
+        self.assertEqual(self.call(*AUTHOR)[0], 2)
+        self.assertEqual(self.call("--prompt", self.path("none.md"), *AUTHOR)[0], 2)
+        self.assertEqual(self.call("--prompt", self.prompt, "--cd", self.path("none"), *AUTHOR)[0], 2)
         self.assertEqual(self.review("--out", self.path("none", "o.md"))[0], 2)
         self.assertEqual(self.review("--out", self.prompt)[0], 2)
         self.assertFalse(self.called())
 
     # 경로 충돌: 파일을 열기 전에 거절하고 아무것도 바꾸지 않는다
     def refused(self, *args, keep=None, **env):
-        code, res, _ = self.call("--cd", self.work, *args, **env)
+        code, res, _ = self.call("--cd", self.work, *AUTHOR, *args, **env)
         self.assertEqual((code, self.called()), (2, False), args)
         self.assertIn("같은 파일", res["error"])
         if keep:
@@ -341,9 +418,15 @@ class CodexReviewTest(unittest.TestCase):
 
     # ping
     def test_ping(self):
-        code, res, _ = self.call("--ping")
+        code, res, _ = self.call("--ping", CODEX_REVIEW_EFFORT="unknown")
         self.assertEqual((code, res["ping_ok"]), (0, True))
+        self.assertNotIn("-m", self.fake_call()["args"])
         self.assertIn('model_reasoning_effort="low"', self.fake_call()["args"])
+        code, res, _ = self.call("--ping", "--prompt", self.prompt, "--model", "ping-model",
+                                 CODEX_REVIEW_MODEL="env-model")
+        rec = self.fake_call()
+        self.assertEqual((code, res["model"], rec["stdin"]), (0, "ping-model", "Reply with exactly: ok"))
+        self.assertEqual(rec["args"][rec["args"].index("-m") + 1], "ping-model")
 
     def test_ping_unexpected_reply(self):
         for reply in ("cannot help", "okay, I cannot do this", "ok then"):

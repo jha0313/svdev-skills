@@ -10,7 +10,7 @@
 ## 설치
 
 ```bash
-npx skills add jha0313/skills_repo --skill codex-review
+npx skills add jha0313/svdev-skills --skill codex-review
 ```
 
 필요한 것: macOS 또는 Linux, Python 3.11+, 로그인된 [Codex CLI](https://github.com/openai/codex). Windows는 지원하지 않습니다.
@@ -37,9 +37,18 @@ npx skills add jha0313/skills_repo --skill codex-review
 | 이름 | 기본 | 하는 일 |
 |---|---|---|
 | `CODEX_BIN` | `codex` | 실행 파일 |
-| `CODEX_REVIEW_MODEL` | 없음 | `--model` 기본값. 없으면 Codex 설정을 따름 |
+| `CODEX_REVIEW_MODEL` | 실제 리뷰는 승인된 모델, `--ping`은 Codex 설정 | 실행 모델. 실제 리뷰는 고른 값의 등급을 확인함 |
+| `CODEX_REVIEW_EFFORT` | 실제 리뷰는 `high` | 실제 리뷰에만 적용. 고른 값의 등급을 확인함 |
 | `CODEX_REVIEW_BLOCK` | 빈 목록 | 작업 폴더로 주지 않을 폴더(`~/a:~/b`). 그 안과, 그것을 품은 상위 폴더를 거절 |
-| `CODEX_REVIEW_LOG` | 안 남김 | 실행 기록 파일. 시각·작업 폴더·종료 코드·초·크기·모델만. 프롬프트는 남기지 않음 |
+| `CODEX_REVIEW_LOG` | 안 남김 | 실행 기록 파일. 시각·작업 폴더·종료 코드·초·크기·실제 모델과 effort 등 실행 정보. 프롬프트는 남기지 않음 |
+
+실제 리뷰의 기본 모델은 [모델 등급 코드](scripts/review_model.py)에 둡니다. `--model`과 `--effort`를 직접 주면 환경 변수보다 우선합니다. 실행기 자체가 작성자와 같은 공급자, 낮은 등급, 미확인 모델이나 effort를 막습니다. 후보가 통과하면 실행 인자와 결과 JSON에 모델과 effort를 남깁니다.
+
+```bash
+python3 -I scripts/codex_review.py --prompt auth-r1.md --author-model opus --author-effort high --dry-run
+```
+
+이 명령은 Opus high로 작성한 작업의 예입니다. 실제 작성 값으로 바꾸세요. 파일과 실행 인자를 확인하고 승인받으면 같은 인자에서 `--dry-run`을 뺍니다. `--ping`은 작업물 없이 짧은 응답을 확인하고, 기본 effort는 `low`입니다.
 
 스크립트 종료 코드: 0 성공 · 1 결과가 비었거나 ping 실패 · 2 잘못된 입력(프롬프트·결과·로그·`.prev`·실행 기록 경로가 겹칠 때 포함) · 124 제한 시간 · 127 codex 없음 · 그 밖은 codex의 코드.
 

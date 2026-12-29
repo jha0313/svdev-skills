@@ -61,7 +61,7 @@ ASD-STE100으로 이 RFC 설명해줘 <문서>
 ## 설치
 
 ```bash
-npx skills add jha0313/skills_repo --skill into
+npx skills add jha0313/svdev-skills --skill into
 ```
 
 그림 파일이나 슬라이드까지 원하면 그리는 스킬이 하나 있어야 한다. 예: [visualize](https://github.com/careerhackeralex/visualize)

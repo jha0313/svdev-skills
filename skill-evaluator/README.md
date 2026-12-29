@@ -4,13 +4,21 @@
 
 ## 설치
 
-`SKILL.md`는 scripts와 references를 사용하므로 `skill-evaluator/` 전체를 함께 둔다. 평소의 Claude Code 스킬 설치 방식을 사용하거나 디렉터리를 `~/.claude/skills/skill-evaluator`로 복사한다. 아래 명령은 [jha0313/skills_repo](https://github.com/jha0313/skills_repo) checkout에서도 실행할 수 있다.
+`SKILL.md`는 scripts와 references를 사용하므로 `skill-evaluator/` 전체를 함께 둔다. 평소의 Claude Code 스킬 설치 방식을 사용하거나 디렉터리를 `~/.claude/skills/skill-evaluator`로 복사한다. 아래 명령은 `skill-evaluator/` 폴더의 상위 폴더에서 실행한다.
 
 필수 환경: Python 3.11+, [uv](https://docs.astral.sh/uv/getting-started/installation/), native eval을 사용할 수 있는 인증된 Claude Code. 한 번 확인한다.
 
 ```bash
 uv run skill-evaluator/scripts/evaluate.py doctor
 ```
+
+## 지원 범위
+
+| 환경 | 상태 | 근거 |
+|---|---|---|
+| 터미널 Claude Code | 미검 | 이 저장소에서 새로 설치해 실행한 기록이 아직 없다. 지원 대상이며 버전은 `doctor`로 확인한다 |
+| Claude 앱(데스크톱·웹) | 미검 | 실행 기록 없음 |
+| Codex | 미지원 | 실행에 `claude plugin eval`이 필요하다 |
 
 ## 사용
 
@@ -39,13 +47,13 @@ FAIL: 9/10 cases passed, grade B, ~$28.85 (CLI estimate), 43 min
 Report: ~/skill-eval/my-skill/<run-id>/REPORT.md  (HTML: .../REPORT.html)
 ```
 
-`--yes`는 생성된 사례를 승인하고 대상 스킬의 코드가 sandbox에서 실행돼도 된다고 확인하는 것이다. 빼면 표를 출력한 뒤 멈추므로(`--quick`은 멈추지 않는다) `<skill>/evals/eval_criteria.yaml`을 편집하고 `--criteria <that file> --yes`로 다시 실행한다. 스킬의 실제 작업에 Read, Glob, Grep, Skill 외의 도구가 필요하면 도구마다 `--allow-tool`을 추가한다. `--open`은 HTML 보고서를 연다. 종료 코드 0은 전체 통과, 1은 사례 실패, 2는 환경 오류로 채점되지 않은 사례가 있음, 130은 중단(`--resume RUN_DIR`로 이어 간다)이다.
+`--yes`는 생성된 사례를 승인하고 대상 스킬의 코드가 sandbox에서 실행돼도 된다고 확인하는 것이다. 빼면 표를 출력한 뒤 멈추므로(`--quick`·`--basic`은 `--yes` 없이도 멈추지 않고 실행한다. 모델 호출 전에 남는 곳·나가는 자료·비용을 stderr로 알린다) `<skill>/evals/eval_criteria.yaml`을 편집하고 `--criteria <that file> --yes`로 다시 실행한다(저장한 기준에는 `analysis`가 없어 작성자 모델을 한 번 더 부른다. 초안 검증에 실패하면 한 번 교정 호출을 하고, 그래도 실패하면 멈춘다). 스킬의 실제 작업에 Read, Glob, Grep, Skill 외의 도구가 필요하면 도구마다 `--allow-tool`을 추가한다. `--open`은 HTML 보고서를 연다. 종료 코드 0은 전체 통과, 1은 사례 실패, 2는 환경 오류로 채점되지 않은 사례가 있음, 130은 중단(`--resume RUN_DIR`로 이어 간다)이다.
 
 ## 실행이 하는 일
 
 1. **분석.** 스킬 자체의 파일을 분석해 스킬이 약속한 것을 검사하는 사례 10개(`--quick`은 4개, `--deep`은 30개)를 작성한다. 자연어 호출 사례 2개(호출돼야 하는 것 하나, 호출되지 않아야 하는 것 하나), 효율 사례 1개, 모범 사례 2개, 업무 효과 사례 2개, 실제 파일을 쓰는 과제 완수 사례 3개다. 기존 기준은 덮어쓰기 전에 백업한다.
 2. **실행.** 각 사례를 스킬 사본과 fixture 파일이 든 깨끗한 native sandbox에서 실행한다. 실행 기록, 최종 응답, 모든 도구 호출(누가 호출했는지, 즉 세션 자신인지 위임된 작업자인지 포함), 생성된 파일과 해시를 저장한다.
-3. **채점.** 별도 채점 세션에서 채점한다. 채점 세션은 기록된 근거만 보고 프롬프트나 스킬 본문은 보지 못한다. 모든 점수는 파일과 줄을 인용해야 한다. 인용은 검증되며, 인용이 맞지 않는 라운드는 버리고 한 번 다시 시도한다. 3라운드(`--rigorous`)는 중앙값으로 합친다.
+3. **채점.** 별도 채점 세션에서 채점한다. 채점 세션은 사례(프롬프트와 기준)와 기록된 근거를 보고, 스킬 본문은 보지 못한다. 모든 점수는 파일과 줄을 인용해야 한다. 인용은 검증되며, 인용이 맞지 않는 라운드는 버리고 한 번 다시 시도한다. 3라운드(`--rigorous`)는 중앙값으로 합친다.
 4. **보고.** `REPORT.md`, `REPORT.html`, `summary.json`과 사례별 평가 파일 하나를 작성하며 모두 근거에 연결된다.
 
 사례는 종합 점수와 무관하게 critical 검사(필수 파일 누락, 보호 파일 변경, critical 루브릭 질문 3/5 미만, 잘못된 라우팅) 하나라도 실패하면 실패다. 전체는 모든 사례가 통과할 때만 통과한다.
@@ -67,11 +75,12 @@ Report: ~/skill-eval/my-skill/<run-id>/REPORT.md  (HTML: .../REPORT.html)
 | `--open` | 끝나면 `REPORT.html`을 연다 |
 | `--resume RUN_DIR` | 저장된 옵션으로 중단된 실행을 이어 간다 |
 | `--regrade RUN_DIR` | 실행의 보존된 실행 결과를 현재 evaluator로 채점한다 |
-| `compare RUN_A RUN_B --output FILE.html` | 기준이 같은 두 실행의 전후 비교 dashboard |
+| `compare RUN_A RUN_B --output FILE.html [--notes NOTES.md]` | 기준과 evaluator가 같은 두 실행의 전후 비교 dashboard. `FILE.html`은 없는 새 파일이어야 한다. `--notes`는 검토 메모를 넣는다. `--binary` 실행은 HTML을 지원하지 않으므로 `--output` 없이 비교한다 |
+| `copy-demo 데모_스킬 새_폴더` | 데모 스킬을 플러그인 밖의 새 폴더로 복사한다 |
 
 ## 전후 비교
 
-스킬을 `--rigorous`로 실행하고, 수정하고, 같은 `--criteria` 파일로 다시 실행한 뒤 `compare`한다. 기준이나 evaluator 해시가 다른 실행은 비교를 거부한다. 비교는 관찰 결과다. 같은 기준·모델·fixture라야 PASS/FAIL 변화를 해석할 수 있고, 소수 둘째 자리 수준의 종합 점수 차이는 채점 변동 범위 안이다.
+스킬을 `--rigorous`로 실행하고, 수정하고, 같은 `--criteria` 파일로 다시 실행한 뒤 `compare`한다. evaluator 해시가 다르거나 `criteria_hash`가 같은 소문자 16진수 64자가 아닌 실행(누락·빈 값 포함)은 비교를 거부한다(종료 코드 2). 있는 출력 파일은 덮어쓰지 않으므로 다시 만들 때는 새 경로를 쓴다. 평가 도구를 바꿨다면 `--regrade`로 다시 채점한 뒤 비교한다. 비교는 관찰 결과다. 같은 기준·모델·fixture라야 PASS/FAIL 변화를 해석할 수 있고, 소수 둘째 자리 수준의 종합 점수 차이는 채점 변동 범위 안이다.
 
 ## 한계
 

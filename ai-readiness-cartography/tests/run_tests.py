@@ -181,8 +181,15 @@ class EmptyRepo(Base):
         self.assertEqual(fill.auto_values(score.serialize(r))["COVERED_MODULES"], "0")
 
     def test_missing_path_is_an_error(self):
-        r = subprocess.run([sys.executable, "-I", str(SCORE), str(self.repo / "nope")], capture_output=True, text=True)
-        self.assertEqual(r.returncode, 2)
+        missing = self.repo / "nope"
+        command = [sys.executable, "-I", str(SCORE), str(missing)]
+        for options, message in (([], "디렉터리가 아닙니다"), (["--lang", "en"], "not a directory")):
+            with self.subTest(options=options):
+                r = subprocess.run(command + options, capture_output=True, text=True)
+                self.assertEqual(r.returncode, 2)
+                self.assertIn(message, r.stderr)
+                self.assertIn(str(missing.resolve()), r.stderr)
+                self.assertEqual(r.stdout, "")
 
 
 class SingleApp(Base):

@@ -14,7 +14,7 @@ Since 2026-11 the English edition is part of [`ai-readiness-cartography`](../ai-
 If the user calls this skill, do not score anything. Tell them it moved and give these commands:
 
 ```bash
-npx skills add jha0313/skills_repo --skill ai-readiness-cartography
+npx skills add jha0313/svdev-skills --skill ai-readiness-cartography
 npx skills remove ai-readiness-cartography-en
 ```
 

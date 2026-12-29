@@ -5,17 +5,19 @@
 [English](README.en.md) · [변경 기록](CHANGELOG.md) · [기여](CONTRIBUTING.md) · MIT
 
 ```bash
-npx skills add jha0313/skills_repo            # 골라서 설치
+npx skills add jha0313/svdev-skills            # 골라서 설치
 ```
 
-Claude Code 플러그인으로도 된다: `/plugin marketplace add jha0313/skills_repo` → `/plugin install silbal@silbal`
+이 저장소의 예전 이름은 `skills_repo`다. 옛 주소로 들어와도 이곳으로 이어진다.
+
+Claude Code 플러그인으로도 된다: `/plugin marketplace add jha0313/svdev-skills` → `/plugin install silbal@silbal`
 
 **2분 안에 해 보기**
 
 | 설치 | 물어본다 | 이렇게 답한다 |
 |---|---|---|
-| `npx skills add jha0313/skills_repo --skill time-convert` | 서울 2026-11-25 오후 2시가 런던으로 몇 시야? | 2026-11-25(수) 05:00 — 스크립트가 계산한다 |
-| `npx skills add jha0313/skills_repo --skill into` | `ELI5로 이 PR 설명해줘 <주소>`, 그다음 `/visualize into PR 간단히` | 정해진 뼈대대로 쉬운 설명, 그다음 한 장 그림 |
+| `npx skills add jha0313/svdev-skills --skill time-convert` | 서울 2026-11-25 오후 2시가 런던으로 몇 시야? | 2026-11-25(수) 05:00 — 스크립트가 계산한다 |
+| `npx skills add jha0313/svdev-skills --skill into` | `ELI5로 이 PR 설명해줘 <주소>`, 그다음 `/visualize into PR 간단히`([visualize](https://github.com/careerhackeralex/visualize)는 따로 설치) | 정해진 뼈대대로 쉬운 설명, 그다음 한 장 그림 |
 
 ## 어떤 때 쓰나
 
@@ -29,6 +31,7 @@ Claude Code 플러그인으로도 된다: `/plugin marketplace add jha0313/skill
 
 | 스킬 | 한 줄 | 확인한 것 |
 |---|---|---|
+| [intent-interview](intent-interview/README.md) | 영상·썸네일·디자인·글처럼 취향에 달린 큰 일을 시작하기 전에 의도와 스펙을 물어 `intent.md` 한 장으로 확정한다 | 테스트 24개(판정 스크립트). 결과물이 나아지는지는 재지 않았다 |
 | [chief-of-staff-lite](chief-of-staff-lite/README.md) | 첫 인터뷰로 난이도별 모델을 고르고, 메인 → 리드 → 작업자 세션으로 일 하나를 맡긴다. 보고는 로컬 트래커·inbox에 한 번씩만 반영 | 임시 HOME·가짜 CLI 회귀 21개(Python 3.9·3.14): 설정 보존, 키 기반 역할, 세대·중복 보고, 미설정·미신뢰·Herdr 밖 보류, 시작 실패 보류 |
 | [chief-recap](chief-recap/README.md) | chief-of-staff-lite의 같은 트래커를 읽기만 해서 하는 일·대기 중·내 답 기다림을 보인다 | 회귀 7개: 세 칸·질문 한 곳, 읽기 전후 DB 해시 유지, DB 없음·스키마 불일치를 0건과 구분 |
 | [workflow-orchestrator](workflow-orchestrator/README.md) | 한 작업을 조사·계획·구현·검증·리뷰로 나눠 끝까지 위임한다 | 행동 평가 사례 10개 |
@@ -37,11 +40,17 @@ Claude Code 플러그인으로도 된다: `/plugin marketplace add jha0313/skill
 
 | 스킬 | 한 줄 | 확인한 것 |
 |---|---|---|
-| [codex-review](codex-review/README.md) | 다른 회사 모델에게 리뷰를 맡기고, 돌아온 지적을 확인한 뒤에만 반영한다 | 테스트 37개(가짜 codex) |
+| [codex-review](codex-review/README.md) | 다른 회사 모델에게 리뷰를 맡기고, 돌아온 지적을 확인한 뒤에만 반영한다 | 테스트 41개(가짜 codex) |
 | [pr-review-lite](pr-review-lite/README.md) | 저장소 리뷰 규칙 REVIEW.md를 만들고, 그 규칙으로 로컬 브랜치를 리뷰하거나 GitHub Actions에 PR마다 도는 리뷰(🟢🟠🔴 표, 자동 머지 선택)를 설치한다 | 로컬 설치와 예시 PR 두 건 |
-| [skill-evaluator](skill-evaluator/README.md) | 스킬을 격리된 세션에서 돌려 사례마다 근거와 함께 채점한다 | 테스트 45개 |
+| [skill-evaluator](skill-evaluator/README.md) | 스킬을 격리된 세션에서 돌려 사례마다 근거와 함께 채점한다 | 테스트 78개 |
 | [eval-writer](eval-writer/README.md) | 스킬의 평가 기준을 먼저 쓴다 | skill-evaluator로 검사 |
 | [skills-lint](skills-lint/README.md) | 설치된 스킬의 규격 위반·겹침·깨진 링크를 찾는다 | 테스트 34개 |
+
+### 글을 다듬는다 — "번역투라 안 읽힌다"
+
+| 스킬 | 한 줄 | 확인한 것 |
+|---|---|---|
+| [svdev-humanizer](svdev-humanizer/README.md) | 한국어 초안의 번역투를 덜고 실밸개발자 말투로 다듬는다. 대본은 낭독 호흡에 맞춘다 | 테스트 7개(표현 검사기). 글이 더 잘 읽히는지는 재지 않았다 |
 
 ### 매일 정리한다 — "또 이거"
 

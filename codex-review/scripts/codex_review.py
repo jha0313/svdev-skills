@@ -2,19 +2,21 @@
 """다른 회사 모델(Codex CLI)에게 리뷰를 맡기는 codex exec 호출을 한 가지 모양으로 고정한다.
 
 사용:
-  codex_review.py --prompt <프롬프트.md> [--cd <폴더>] [--out <결과.md>] [--dry-run]
-                  [--model <이름>] [--effort <단계>] [--sandbox read-only|workspace-write]
+  codex_review.py --prompt <프롬프트.md> --author-model <작성 모델> --author-effort <작성 단계>
+                  [--cd <폴더>] [--out <결과.md>] [--dry-run] [--model <이름>] [--effort <단계>]
+                  [--sandbox read-only|workspace-write]
                   [--add-dir <폴더>]... [--web] [--timeout-min 30]
   codex_review.py --ping [--model <이름>]     # 모델이 응답하는지만 본다(짧은 실제 호출 1회)
 
 고정하는 것: --skip-git-repo-check, 샌드박스 명시(기본 read-only), 프롬프트는 표준 입력('-'),
 결과는 -o <결과>, 나머지 출력은 <결과>.log, 제한 시간이 지나면 하위 프로세스까지 멈춤.
-지정하지 않은 모델·effort는 넘기지 않는다(Codex 설정의 기본값을 쓴다).
+실제 리뷰는 작성자와 다른 공급자의 동급 이상만 허용하고 검증한 모델·effort를 명시한다.
 웹 검색은 늘 값을 넘긴다(--web이면 live, 아니면 disabled). 사용자 설정의 검색 모드를 물려받지 않는다.
 
 환경 변수:
   CODEX_BIN           codex 실행 파일(기본 codex)
-  CODEX_REVIEW_MODEL  --model의 기본값
+  CODEX_REVIEW_MODEL   --model의 기본값
+  CODEX_REVIEW_EFFORT 실제 리뷰의 --effort 기본값
   CODEX_REVIEW_BLOCK  작업 폴더로 주지 않을 폴더 목록(PATH처럼 ':'로 나눔). 기본은 빈 목록.
                       검사하는 것은 --cd와 --add-dir 인자뿐이다. 읽기 전용 샌드박스는 쓰기를 막는 장치라
                       Codex가 다른 폴더의 파일을 읽는 것은 막지 못한다.
@@ -32,6 +34,11 @@ import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import review_model  # noqa: E402
 
 # Codex 버전에 묶인 값. codex-cli 0.167.2에서 확인(2026-11-24).
 # 옛 버전은 tools.web_search=true나 features.web_search_request를 썼다. 값이 바뀌면 여기만 고친다.
@@ -122,8 +129,10 @@ def main(argv):
     ap.add_argument("--out", help="결과 파일(기본: 프롬프트 이름 + .out.md)")
     ap.add_argument("--cd", default=os.getcwd(), help="리뷰할 폴더")
     ap.add_argument("--add-dir", action="append", default=[], help="쓰기를 더 열어 줄 폴더(workspace-write에서만 뜻이 있다)")
-    ap.add_argument("--model", default=os.environ.get("CODEX_REVIEW_MODEL") or None)
-    ap.add_argument("--effort", help="모델이 지원하는 단계 이름(low, medium, high 등)")
+    ap.add_argument("--model", help="실행할 리뷰 모델 이름")
+    ap.add_argument("--effort", help="실행할 리뷰 effort")
+    ap.add_argument("--author-model", help="실제 작성 모델 이름 또는 확인한 별칭")
+    ap.add_argument("--author-effort", help="실제 작성 모델의 effort")
     ap.add_argument("--sandbox", default="read-only", choices=["read-only", "workspace-write"])
     ap.add_argument("--web", action="store_true", help=f"실시간 웹 검색({WEB_KEY}={WEB_ON}). 없으면 {WEB_OFF}")
     ap.add_argument("--timeout-min", type=float, default=30)
@@ -131,13 +140,29 @@ def main(argv):
     ap.add_argument("--dry-run", action="store_true", help="부르지 않고 무엇을 어디에 줄지만 보여 준다")
     a = ap.parse_args(argv)
 
-    effort = a.effort or ("low" if a.ping else None)
+    review_meta = {}
+    if a.ping:
+        model = a.model if a.model is not None else os.environ.get("CODEX_REVIEW_MODEL") or None
+        effort = a.effort or "low"
+    else:
+        if not all(value and value.strip() for value in (a.author_model, a.author_effort)):
+            ap.error("리뷰에는 실제 작성 모델의 --author-model과 --author-effort가 모두 필요해요")
+        model = a.model if a.model is not None else os.environ.get("CODEX_REVIEW_MODEL", review_model.DEFAULT_CODEX_REVIEW_MODEL)
+        effort = a.effort if a.effort is not None else os.environ.get("CODEX_REVIEW_EFFORT", review_model.DEFAULT_REVIEW_EFFORT)
     if effort and not re.fullmatch(r"[a-z]+", effort):
         ap.error("--effort는 영문 소문자 단계 이름이에요")
     if a.ping:
         prompt = PING
         out = a.out or os.path.join(tempfile.gettempdir(), f"codex-ping-{os.getpid()}.md")
     else:
+        author = review_model.grade(a.author_model, a.author_effort)
+        if author is None:
+            return fail("실제 작성 모델·effort 등급을 확인할 수 없어요")
+        problem = review_model.reviewer_problem(author, "codex", model, effort, author_model=a.author_model)
+        if problem:
+            return fail("리뷰 보류 · " + problem)
+        review_meta = {"author_provider": author[0], "author_model": a.author_model, "author_effort": a.author_effort,
+                       "reviewer_provider": "codex"}
         if not a.prompt:
             ap.error("--prompt가 필요해요(또는 --ping)")
         if not os.path.isfile(a.prompt):
@@ -177,8 +202,8 @@ def main(argv):
         return fail(f"codex 실행 파일을 찾지 못했어요: {codex}", 127)
 
     cmd = [codex, "exec", "--skip-git-repo-check", "-s", a.sandbox, "-C", cwd, "-o", out]
-    if a.model:
-        cmd += ["-m", a.model]
+    if model:
+        cmd += ["-m", model]
     if effort:
         cmd += ["-c", f'model_reasoning_effort="{effort}"']
     web = WEB_ON if a.web else WEB_OFF
@@ -187,8 +212,8 @@ def main(argv):
         cmd += ["--add-dir", d]
     cmd.append("-")
     if a.dry_run:
-        emit(exit=0, dry_run=True, cmd=cmd, prompt_bytes=len(prompt.encode("utf-8")), out=out,
-             web_search=web, web_search_inherited=False,
+        emit(exit=0, dry_run=True, cmd=cmd, prompt_bytes=len(prompt.encode("utf-8")), out=out, model=model,
+             effort=effort, web_search=web, web_search_inherited=False, **review_meta,
              note="프롬프트와 Codex가 읽은 파일 내용이 모델 제공사로 나가요. 읽는 범위는 작업 폴더로 제한되지 않아요")
         return 0
 
@@ -214,7 +239,7 @@ def main(argv):
             elif not os.path.islink(out):
                 make_private(out, keep=True)   # codex가 새 파일로 바꿔치기했을 때
     rec = dict(exit=code, seconds=round(time.time() - t0, 1), out=out, log=log, out_bytes=size,
-               model=a.model, effort=effort, sandbox=a.sandbox)
+               model=model, effort=effort, sandbox=a.sandbox, **review_meta)
     if a.ping:
         reply = ""
         if size:
@@ -234,7 +259,7 @@ def main(argv):
         keep = {k: rec[k] for k in ("exit", "seconds", "out_bytes", "model", "effort", "sandbox")}
         with open(run_log, "a", encoding="utf-8") as fh:
             fh.write(json.dumps(dict(ts=dt.datetime.now().astimezone().isoformat(timespec="seconds"), cwd=cwd,
-                                     ping=a.ping, **keep), ensure_ascii=False) + "\n")
+                                     ping=a.ping, **keep, **review_meta), ensure_ascii=False) + "\n")
     emit(**rec)
     return rec["exit"]
 

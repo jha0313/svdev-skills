@@ -17,7 +17,7 @@
 ## 설치
 
 ```bash
-npx skills add jha0313/skills_repo --skill disk-cleanup-analyzer
+npx skills add jha0313/svdev-skills --skill disk-cleanup-analyzer
 ```
 
 Python 3.9 이상(macOS 개발 도구에 든 `python3`로 된다). herdr(에이전트용 터미널 멀티플렉서)를 쓰면 열린 패널도 본다. 없어도 된다.

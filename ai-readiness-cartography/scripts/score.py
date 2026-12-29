@@ -120,6 +120,7 @@ MSG: dict[str, tuple[str, str]] = {
     "act.god.i": ("한 번에 읽는 양이 줄어든다", "less to read at once"),
     "act.g.t": ("evals/ 폴더와 대표 작업 통과율 측정 도입", "Introduce evals/ and measure pass rate on representative tasks"),
     "act.g.i": ("고친 것이 실제로 나아졌는지 잴 수 있다", "lets you measure whether a change helped"),
+    "cli.not_directory": ("오류: 디렉터리가 아닙니다: {path}", "error: not a directory: {path}"),
 }
 _lang = "ko"
 
@@ -1089,16 +1090,16 @@ def render_markdown(report: Report) -> str:
 
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("repo", nargs="?", default=".", help="repo path (default: cwd)")
-    p.add_argument("--json", dest="json_out", help="write JSON report to this path")
-    p.add_argument("--markdown", action="store_true", help="emit markdown to stdout (default)")
-    p.add_argument("--lang", choices=LANGS, default="ko", help="message language; scores are identical (default: ko)")
-    p.add_argument("--quiet", action="store_true", help="suppress stdout output")
+    p.add_argument("repo", nargs="?", default=".", help="저장소 경로 (기본값: 현재 디렉터리)")
+    p.add_argument("--json", dest="json_out", help="이 경로에 JSON 보고서 저장")
+    p.add_argument("--markdown", action="store_true", help="표준 출력에 Markdown 보고서 표시 (기본 동작)")
+    p.add_argument("--lang", choices=LANGS, default="ko", help="보고서 언어 (기본값: ko). 점수는 언어와 무관합니다.")
+    p.add_argument("--quiet", action="store_true", help="표준 출력 생략")
     args = p.parse_args()
 
     repo = Path(args.repo).resolve()
     if not repo.is_dir():
-        print(f"error: not a directory: {repo}", file=sys.stderr)
+        print(MSG["cli.not_directory"][LANGS.index(args.lang)].format(path=repo), file=sys.stderr)
         return 2
 
     report = build_report(repo, args.lang)
